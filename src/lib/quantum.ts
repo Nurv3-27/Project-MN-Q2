@@ -126,7 +126,7 @@ function applyTwoQubitGate(
       continue;
     }
 
-    if (gate.kind === "SWAP" && controlIsOne !== targetIsOne && !controlIsOne) {
+    if (gate.kind === "SWAP" && !controlIsOne && targetIsOne) {
       const pairedIndex = index ^ controlMask ^ targetMask;
       const first = amplitudes[index];
       const second = amplitudes[pairedIndex];
