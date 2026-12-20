@@ -268,19 +268,88 @@ export function circuitToAscii(qubits: number, gates: CircuitGate[]): string {
         const control = gate.control ?? 0;
         const lower = Math.min(control, gate.target);
         const upper = Math.max(control, gate.target);
-        if (wire === control) return "──●──";
-        if (wire === gate.target) return gate.kind === "CNOT" ? "──X──" : gate.kind === "CZ" ? "──●──" : "──×──";
+        if (wire === control) return gate.kind === "SWAP" ? "──×──" : "──●──";
+        if (wire === gate.target) {
+          return gate.kind === "CNOT" ? "──X──" : gate.kind === "CZ" ? "──●──" : "──×──";
+        }
         if (wire > lower && wire < upper) return "──│──";
         return "─────";
       }
 
-      return wire === gate.target ? `──${gate.kind}──` : "──────";
+      return wire === gate.target ? `──${gate.kind}──` : "─────";
     });
 
     return `q${wire}: |0> ${slots.join(" ") || "────"}`;
   });
 
   return rows.join("\n");
+}
+
+const AMPLITUDE_EPSILON = 1e-9;
+
+function formatScalar(value: number): string {
+  const rounded = Number(value.toFixed(3));
+  return String(rounded);
+}
+
+export function littleEndianKetLabel(qubits: number): string {
+  validateCircuit(qubits, []);
+  const labels = Array.from({ length: qubits }, (_, index) => `q${qubits - 1 - index}`);
+  return `|${labels.join(" ")}⟩`;
+}
+
+export function formatComplexAmplitude(amplitude: ComplexAmplitude): string {
+  const re = Math.abs(amplitude.re) < AMPLITUDE_EPSILON ? 0 : amplitude.re;
+  const im = Math.abs(amplitude.im) < AMPLITUDE_EPSILON ? 0 : amplitude.im;
+
+  if (re === 0 && im === 0) return "0";
+  if (im === 0) return re < 0 ? `−${formatScalar(Math.abs(re))}` : formatScalar(re);
+  if (re === 0) {
+    if (Math.abs(Math.abs(im) - 1) < 1e-6) return im < 0 ? "−i" : "i";
+    return im < 0 ? `−${formatScalar(Math.abs(im))}i` : `${formatScalar(im)}i`;
+  }
+
+  const rePart = re < 0 ? `−${formatScalar(Math.abs(re))}` : formatScalar(re);
+  const imPart = im < 0 ? `−${formatScalar(Math.abs(im))}i` : `+${formatScalar(im)}i`;
+  return `${rePart}${imPart}`;
+}
+
+export function formatDiracStatevector(stateVector: ComplexAmplitude[], qubits: number): string {
+  validateCircuit(qubits, []);
+  const terms: string[] = [];
+
+  stateVector.forEach((amplitude, index) => {
+    const magnitudeSquared = amplitude.re * amplitude.re + amplitude.im * amplitude.im;
+    if (magnitudeSquared < AMPLITUDE_EPSILON) return;
+
+    const ket = `|${bitstringFor(index, qubits)}⟩`;
+    const re = Math.abs(amplitude.re) < AMPLITUDE_EPSILON ? 0 : amplitude.re;
+    const im = Math.abs(amplitude.im) < AMPLITUDE_EPSILON ? 0 : amplitude.im;
+    const isFirst = terms.length === 0;
+
+    if (im === 0) {
+      const negative = re < 0;
+      const absRe = Math.abs(re);
+      const coeff = Math.abs(absRe - 1) < 1e-6 ? "" : formatScalar(absRe);
+      const prefix = isFirst ? (negative ? "−" : "") : negative ? " − " : " + ";
+      terms.push(`${prefix}${coeff}${ket}`);
+      return;
+    }
+
+    if (re === 0) {
+      const negative = im < 0;
+      const absIm = Math.abs(im);
+      const coeff = Math.abs(absIm - 1) < 1e-6 ? "i" : `${formatScalar(absIm)}i`;
+      const prefix = isFirst ? (negative ? "−" : "") : negative ? " − " : " + ";
+      terms.push(`${prefix}${coeff}${ket}`);
+      return;
+    }
+
+    const prefix = isFirst ? "" : " + ";
+    terms.push(`${prefix}(${formatComplexAmplitude(amplitude)})${ket}`);
+  });
+
+  return terms.join("") || `|${"0".repeat(qubits)}⟩`;
 }
 
 export function circuitToQiskitCode(

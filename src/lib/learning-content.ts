@@ -1,181 +1,525 @@
-export const learningModules = [
+import type { CircuitGate } from "@/lib/quantum";
+
+export interface LessonStudioPreset {
+  label: string;
+  qubits: number;
+  gates: CircuitGate[];
+}
+
+export interface LearningModule {
+  id: number;
+  title: string;
+  label: string;
+  minutes: string;
+  intuition: string;
+  codeLabel?: string;
+  code: string;
+  trap: string;
+  takeaway: string;
+  link?: string;
+  studioPreset?: LessonStudioPreset;
+}
+
+export interface MigrationCard {
+  title: string;
+  category: string;
+  old: string;
+  fix: string;
+  note: string;
+}
+
+export interface QuizQuestion {
+  id: number;
+  kind: "Output" | "Spot the bug";
+  topic: string;
+  prompt: string;
+  code: string;
+  options: string[];
+  answer: number;
+  explanation: string;
+}
+
+export const learningModules: LearningModule[] = [
   {
     id: 1,
     title: "Set up your quantum workspace",
     label: "Install",
     minutes: "4 min",
-    intuition: "A virtual environment keeps this course's Qiskit install separate from other Python projects.",
-    code: "python -m venv .venv\nsource .venv/bin/activate\npython -m pip install qiskit==2.6.3",
-    trap: "Installing into a different Python than the one running your notebook. Activate .venv first, then check `python -m pip`.",
-    takeaway: "Pin the version while learning so your examples behave the same way.",
+    intuition:
+      "A dedicated Python virtual environment isolates Qiskit 2.6.3 from global packages so every notebook and script runs against the exact same SDK.",
+    codeLabel: "Shell · Python venv",
+    code: [
+      "python -m venv .venv",
+      "# macOS / Linux:",
+      "source .venv/bin/activate",
+      "# Windows (PowerShell): .\\.venv\\Scripts\\Activate.ps1",
+      "",
+      'python -m pip install "qiskit==2.6.3"',
+      'python -c "import qiskit; print(qiskit.__version__)"',
+    ].join("\n"),
+    trap: "Installing into a different Python than the one running your editor or Jupyter kernel. Always activate `.venv` first and invoke `python -m pip`.",
+    takeaway: "Pin `qiskit==2.6.3` while learning so every primitive and transpiler import matches modern docs.",
   },
   {
     id: 2,
-    title: "Build a QuantumCircuit",
+    title: "Build a QuantumCircuit & draw it",
     label: "Circuits",
     minutes: "5 min",
-    intuition: "A circuit is a recipe: make qubits, apply gates in order, then inspect the diagram before running it.",
-    code: "from qiskit import QuantumCircuit\n\nqc = QuantumCircuit(2)\nqc.h(0)\nqc.cx(0, 1)\nprint(qc.draw())",
-    trap: "A gate changes a qubit state; it does not print a measurement result. Add measurements when you want sampled bitstrings.",
-    takeaway: "Qiskit labels qubits from 0, and a CNOT is written control first, target second.",
+    intuition:
+      "A `QuantumCircuit` is an ordered recipe of quantum wires and gates. Use `qc.draw()` to verify wire connections before running a simulation.",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "",
+      "qc = QuantumCircuit(2)",
+      "qc.h(0)",
+      "qc.cx(0, 1)",
+      "print(qc.draw())",
+    ].join("\n"),
+    trap: "Applying gates builds the circuit blueprint—it does not sample outcomes yet. Add `qc.measure_all()` when you want measured bitstrings.",
+    takeaway: "Qiskit indexes qubits from `0`, and `qc.cx(control, target)` places control first and target second.",
+    studioPreset: {
+      label: "Open Bell circuit in Studio",
+      qubits: 2,
+      gates: [
+        { id: 1, kind: "H", target: 0 },
+        { id: 2, kind: "CNOT", control: 0, target: 1 },
+      ],
+    },
   },
   {
     id: 3,
-    title: "Read statevectors & bit order",
+    title: "Read statevectors & little-endian order",
     label: "Statevectors",
     minutes: "6 min",
-    intuition: "A statevector stores one complex amplitude per basis state. Qiskit writes bitstrings with q0 on the right.",
-    code: "from qiskit import QuantumCircuit\nfrom qiskit.quantum_info import Statevector\n\nqc = QuantumCircuit(2)\nqc.x(0)\nstate = Statevector.from_instruction(qc)\nprint(state)",
-    trap: "For two qubits, X on q0 produces |01⟩, not |10⟩. The displayed order is |q1 q0⟩; qubit 0 is the rightmost bit.",
-    takeaway: "Read `|q1 q0⟩` left to right, but index the qubits from 0 on the right.",
+    intuition:
+      "`Statevector.from_instruction(qc)` computes exact complex amplitudes without collapsing the state. Qiskit writes basis bitstrings in little-endian order (`|q1 q0⟩`), placing `q0` on the right.",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "from qiskit.quantum_info import Statevector",
+      "",
+      "qc = QuantumCircuit(2)",
+      "qc.x(0)",
+      "state = Statevector.from_instruction(qc)",
+      "print(state)",
+      "print(state.probabilities_dict())  # {'01': 1.0} -> |q1 q0⟩",
+    ].join("\n"),
+    trap: "For two qubits starting in `|00⟩`, applying `qc.x(0)` produces `|01⟩`, not `|10⟩`. In `|q1 q0⟩`, qubit 0 is always the rightmost bit.",
+    takeaway: "Read multi-qubit kets as `|q2 q1 q0⟩`: highest qubit index on the left, `q0` on the right.",
+    studioPreset: {
+      label: "Test |q1 q0⟩ bit order in Studio",
+      qubits: 2,
+      gates: [{ id: 1, kind: "X", target: 0 }],
+    },
   },
   {
     id: 4,
-    title: "Use V2 primitives",
+    title: "Use V2 primitives: Sampler & Estimator",
     label: "Primitives",
     minutes: "7 min",
-    intuition: "Sampler answers “what bitstrings might I measure?” Estimator answers “what is the expected value of this observable?”",
-    code: "from qiskit import QuantumCircuit\nfrom qiskit.primitives import StatevectorSampler, StatevectorEstimator\n\nqc = QuantumCircuit(1)\nqc.h(0)\nexpectation = StatevectorEstimator().run([(qc, \"Z\")]).result()[0].data.evs\n\nmeasured = QuantumCircuit(1)\nmeasured.h(0)\nmeasured.measure_all()\nresult = StatevectorSampler().run([measured], shots=512).result()\ncounts = result[0].data[\"meas\"].get_counts()\nprint(counts)",
-    trap: "Sampler circuits need measurements; Estimator circuits must not include them. V2 counts live under the result's named `meas` register.",
-    takeaway: "Keep one circuit for expectation values and a measured circuit for sampled counts.",
+    intuition:
+      "`StatevectorSampler` draws shot-by-shot bitstrings from measured circuits, while `StatevectorEstimator` evaluates expectation values `⟨ψ|O|ψ⟩` of observables.",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "from qiskit.primitives import StatevectorEstimator, StatevectorSampler",
+      "from qiskit.quantum_info import SparsePauliOp",
+      "",
+      "qc = QuantumCircuit(1)",
+      "qc.h(0)",
+      'ev = StatevectorEstimator().run([(qc, SparsePauliOp("Z"))]).result()[0].data.evs',
+      "print(\"⟨Z⟩ =\", ev)",
+      "",
+      "measured = qc.copy()",
+      "measured.measure_all()",
+      "result = StatevectorSampler().run([measured], shots=512).result()",
+      'counts = result[0].data["meas"].get_counts()',
+      "print(counts)",
+    ].join("\n"),
+    trap: "`StatevectorSampler` requires classical measurements (`measure_all()`), whereas `StatevectorEstimator` circuits must not contain measurements. V2 counts live at `result[0].data[\"meas\"].get_counts()`.",
+    takeaway: "Keep an unmeasured circuit for `StatevectorEstimator` and copy/measure it for `StatevectorSampler`.",
+    studioPreset: {
+      label: "Sample H(q0) in Studio",
+      qubits: 1,
+      gates: [{ id: 1, kind: "H", target: 0 }],
+    },
   },
   {
     id: 5,
-    title: "Transpile & measure depth",
+    title: "Transpile with a preset pass manager",
     label: "Transpilation",
     minutes: "5 min",
-    intuition: "A preset pass manager rewrites a circuit into a hardware-friendly form and can optimize its depth.",
-    code: "from qiskit import QuantumCircuit\nfrom qiskit.transpiler import generate_preset_pass_manager\n\nqc = QuantumCircuit(2)\nqc.h(0)\nqc.cx(0, 1)\npm = generate_preset_pass_manager(optimization_level=1)\ncompiled = pm.run(qc)\nprint(compiled.depth())",
-    trap: "Gate count and depth are different. Gates on separate qubits can share a layer, while a two-qubit gate waits for both wires.",
-    takeaway: "Transpilation depends on the target hardware when you prepare a real-device job.",
+    intuition:
+      "`generate_preset_pass_manager` rewrites abstract gates into a target device's Instruction Set Architecture (ISA) and optimizes sequential circuit depth.",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "from qiskit.transpiler import generate_preset_pass_manager",
+      "",
+      "qc = QuantumCircuit(2)",
+      "qc.h(0)",
+      "qc.cx(0, 1)",
+      "",
+      "pm = generate_preset_pass_manager(",
+      "    optimization_level=2,",
+      '    basis_gates=["rz", "sx", "x", "ecr"],',
+      ")",
+      "isa_circuit = pm.run(qc)",
+      'print("Abstract depth:", qc.depth(), "-> ISA depth:", isa_circuit.depth())',
+    ].join("\n"),
+    trap: "Gate count (`qc.size()`) and circuit depth (`qc.depth()`) are different: independent single-qubit gates on separate wires run in parallel in a single layer.",
+    takeaway: "Use `generate_preset_pass_manager` to map and optimize circuits for a target gate set or backend.",
   },
   {
     id: 6,
-    title: "Take a circuit to real hardware",
-    label: "On hardware",
+    title: "Run on hardware with IBM Quantum Open Plan",
+    label: "Open Plan",
     minutes: "8 min",
-    intuition: "The Open Plan is the on-ramp to IBM Quantum hardware. A real job needs an IBM Quantum account, credentials, and the Runtime client.",
-    code: "from qiskit import QuantumCircuit\n\nqc = QuantumCircuit(2)\nqc.h(0)\nqc.cx(0, 1)\nqc.measure_all()\nprint(qc.draw())",
-    trap: "This browser studio is local-only; it never submits a job or asks for an API key. Real hardware uses the current IBM Quantum Runtime setup, not this local sampler.",
-    takeaway: "Prepare and inspect your circuit here, then follow IBM's current Open Plan setup before submitting it.",
-    link: "https://quantum.cloud.ibm.com/docs/en/ibm-quantum-compute/hello-world",
+    intuition:
+      "IBM Quantum's free Open Plan gives students real QPU time via `qiskit-ibm-runtime`. Select a backend, transpile to an ISA circuit, and run `SamplerV2` in job mode.",
+    code: [
+      "# pip install qiskit==2.6.3 qiskit-ibm-runtime",
+      "from qiskit import QuantumCircuit",
+      "from qiskit.transpiler import generate_preset_pass_manager",
+      "from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2",
+      "",
+      'service = QiskitRuntimeService(plans_preference=["open"])',
+      "backend = service.least_busy(operational=True, simulator=False)",
+      "",
+      "qc = QuantumCircuit(2)",
+      "qc.h(0)",
+      "qc.cx(0, 1)",
+      "qc.measure_all()",
+      "",
+      "pm = generate_preset_pass_manager(backend=backend, optimization_level=1)",
+      "isa_circuit = pm.run(qc)",
+      "",
+      "result = SamplerV2(mode=backend).run([isa_circuit], shots=512).result()",
+      'counts = result[0].data["meas"].get_counts()',
+      "print(backend.name, counts)",
+    ].join("\n"),
+    trap: "Two hardware pitfalls: (1) V2 hardware primitives reject untranspiled circuits—always run `pm.run(qc)` first, and (2) the Open Plan runs in job mode (`SamplerV2(mode=backend)`), not `Session`. This browser studio simulates locally and never asks for an API key.",
+    takeaway: "Save your IBM Quantum token once with `QiskitRuntimeService.save_account(...)`, transpile to ISA, and read counts via `result[0].data[\"meas\"].get_counts()`.",
+    link: "https://quantum.cloud.ibm.com/docs/en/guides/hello-world",
   },
 ];
 
-export const migrationCards = [
+export const migrationCards: MigrationCard[] = [
   {
     title: "Running a circuit with execute()",
     category: "Execution",
-    old: "job = execute(qc, backend, shots=512)\nresult = job.result()",
-    fix: "result = StatevectorSampler().run([qc], shots=512).result()\ncounts = result[0].data[\"meas\"].get_counts()",
-    note: "`execute()` is removed. Choose a V2 primitive for local sampling instead.",
+    old: [
+      "from qiskit import execute",
+      "job = execute(qc, backend, shots=512)",
+      "result = job.result()",
+    ].join("\n"),
+    fix: [
+      "from qiskit.primitives import StatevectorSampler",
+      "qc.measure_all()",
+      "result = StatevectorSampler().run([qc], shots=512).result()",
+      'counts = result[0].data["meas"].get_counts()',
+    ].join("\n"),
+    note: "`execute()` was removed in Qiskit 1.0+. Pass a list of PUBs (`[qc]`) to `StatevectorSampler().run(...)` instead.",
   },
   {
-    title: "Looking up Aer.get_backend()",
+    title: "Importing Aer or BasicAer backends",
     category: "Backends",
-    old: "from qiskit import Aer\nbackend = Aer.get_backend(\"qasm_simulator\")",
-    fix: "from qiskit.primitives import StatevectorSampler\nsampler = StatevectorSampler()",
-    note: "Aer is not part of the current core Qiskit workflow. StatevectorSampler is the built-in local sampler.",
+    old: [
+      "from qiskit import Aer, BasicAer",
+      'backend = Aer.get_backend("qasm_simulator")',
+    ].join("\n"),
+    fix: [
+      "from qiskit.primitives import StatevectorSampler",
+      "sampler = StatevectorSampler()",
+    ].join("\n"),
+    note: "`from qiskit import Aer` and `BasicAer` no longer exist in core Qiskit. `StatevectorSampler` is built right into `qiskit.primitives`.",
   },
   {
     title: "Calling result.get_counts()",
     category: "Results",
     old: "counts = result.get_counts()",
-    fix: "counts = result[0].data[\"meas\"].get_counts()",
-    note: "V2 results are grouped by PUB, then by classical register. `measure_all()` names that register `meas` by default.",
+    fix: 'counts = result[0].data["meas"].get_counts()',
+    note: "V2 results index each PUB (`result[0]`), then expose classical registers under `.data`. `qc.measure_all()` creates the `\"meas\"` register.",
   },
   {
-    title: "Using a V1 Sampler interface",
+    title: "Using V1 Sampler or Estimator classes",
     category: "Primitives",
-    old: "from qiskit.primitives import Sampler\nsampler = Sampler()",
-    fix: "from qiskit.primitives import StatevectorSampler\nsampler = StatevectorSampler()",
-    note: "Use the V2 reference primitive for a local statevector sampling workflow.",
+    old: [
+      "from qiskit.primitives import Sampler, Estimator",
+      "job = Sampler().run(qc)",
+    ].join("\n"),
+    fix: [
+      "from qiskit.primitives import StatevectorSampler, StatevectorEstimator",
+      "result = StatevectorSampler().run([qc], shots=512).result()",
+    ].join("\n"),
+    note: "Use the V2 reference primitives `StatevectorSampler` and `StatevectorEstimator` for local exact and shot-sampled workflows.",
   },
   {
     title: "Forgetting measurement before sampling",
     category: "Measurements",
-    old: "qc = QuantumCircuit(1)\nqc.h(0)\nresult = StatevectorSampler().run([qc]).result()",
-    fix: "qc = QuantumCircuit(1)\nqc.h(0)\nqc.measure_all()\nresult = StatevectorSampler().run([qc]).result()",
-    note: "Sampler needs measured classical bits. Add measurements before requesting counts.",
+    old: [
+      "qc = QuantumCircuit(1)",
+      "qc.h(0)",
+      "result = StatevectorSampler().run([qc]).result()",
+    ].join("\n"),
+    fix: [
+      "qc = QuantumCircuit(1)",
+      "qc.h(0)",
+      "qc.measure_all()",
+      "result = StatevectorSampler().run([qc], shots=512).result()",
+    ].join("\n"),
+    note: "`StatevectorSampler` only records classical bits. Without `qc.measure_all()`, there is no `\"meas\"` register to read counts from.",
   },
   {
     title: "Reading q0 as the leftmost bit",
     category: "Bit order",
-    old: "qc = QuantumCircuit(2)\nqc.x(0)\n# mistaken reading: |10⟩",
-    fix: "qc = QuantumCircuit(2)\nqc.x(0)\n# Qiskit displays |q1 q0⟩: |01⟩",
-    note: "Qiskit displays the highest-index qubit on the left. q0 is the rightmost bit.",
+    old: [
+      "qc = QuantumCircuit(2)",
+      "qc.x(0)",
+      "# mistaken big-endian reading: |10⟩",
+    ].join("\n"),
+    fix: [
+      "qc = QuantumCircuit(2)",
+      "qc.x(0)",
+      "# Qiskit little-endian |q1 q0⟩: |01⟩",
+    ].join("\n"),
+    note: "Qiskit orders kets and count keys as `|q_{n-1} ... q1 q0⟩`. Qubit `0` is always the rightmost bit.",
+  },
+  {
+    title: "Inspecting statevectors via BasicAer",
+    category: "Statevectors",
+    old: [
+      'backend = BasicAer.get_backend("statevector_simulator")',
+      "state = execute(qc, backend).result().get_statevector()",
+    ].join("\n"),
+    fix: [
+      "from qiskit.quantum_info import Statevector",
+      "state = Statevector.from_instruction(qc)",
+      "probs = state.probabilities_dict()",
+    ].join("\n"),
+    note: "`Statevector.from_instruction(qc)` computes exact amplitudes directly from any unmeasured `QuantumCircuit`.",
+  },
+  {
+    title: "Transpiling & running with legacy IBMQ",
+    category: "Hardware",
+    old: [
+      "from qiskit import IBMQ, transpile",
+      "IBMQ.load_account()",
+      "compiled = transpile(qc, backend)",
+    ].join("\n"),
+    fix: [
+      "from qiskit.transpiler import generate_preset_pass_manager",
+      "from qiskit_ibm_runtime import QiskitRuntimeService, SamplerV2",
+      "pm = generate_preset_pass_manager(backend=backend, optimization_level=1)",
+      "result = SamplerV2(mode=backend).run([pm.run(qc)], shots=512).result()",
+    ].join("\n"),
+    note: "`IBMQ` is retired. Connect via `QiskitRuntimeService`, compile an ISA circuit with `generate_preset_pass_manager`, and submit with `SamplerV2`.",
   },
 ];
 
-export const quizQuestions = [
+export const quizQuestions: QuizQuestion[] = [
   {
-    topic: "Bit order",
-    prompt: "Two qubits start in |00⟩. After `qc.x(0)`, what bitstring is displayed?",
-    options: ["10", "01", "11", "00"],
+    id: 1,
+    kind: "Output",
+    topic: "Little-endian order",
+    prompt: "Two qubits start in `|00⟩`. After `qc.x(0)`, which bitstring key has probability `1.0`?",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "from qiskit.quantum_info import Statevector",
+      "",
+      "qc = QuantumCircuit(2)",
+      "qc.x(0)",
+      "print(Statevector.from_instruction(qc).probabilities_dict())",
+    ].join("\n"),
+    options: ["'10'", "'01'", "'11'", "'00'"],
     answer: 1,
-    explanation: "Qiskit displays |q1 q0⟩, so changing q0 gives |01⟩.",
+    explanation: "Qiskit orders two-qubit bitstrings as `|q1 q0⟩`, so flipping `q0` from `0` to `1` produces `'01'`.",
   },
   {
-    topic: "Entanglement",
-    prompt: "What outcomes can a measured Bell circuit (H on q0, then CNOT q0→q1) produce?",
-    options: ["00 and 11", "01 and 10", "Only 00", "All four equally"],
+    id: 2,
+    kind: "Output",
+    topic: "Bell entanglement",
+    prompt: "Which outcomes can appear in `counts` when sampling this Bell-state circuit?",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "from qiskit.primitives import StatevectorSampler",
+      "",
+      "qc = QuantumCircuit(2)",
+      "qc.h(0)",
+      "qc.cx(0, 1)",
+      "qc.measure_all()",
+      'counts = StatevectorSampler().run([qc], shots=512).result()[0].data["meas"].get_counts()',
+    ].join("\n"),
+    options: [
+      "Only '00' and '11' (roughly 50% each)",
+      "Only '01' and '10' (roughly 50% each)",
+      "Only '00' on every shot",
+      "All four 2-bit strings equally",
+    ],
     answer: 0,
-    explanation: "The circuit creates an equal superposition of |00⟩ and |11⟩.",
+    explanation: "`H` on `q0` followed by `CNOT` (`q0 → q1`) prepares `(|00⟩ + |11⟩) / √2`, so measurements yield `'00'` and `'11'` with equal 50% probability.",
   },
   {
-    topic: "V2 counts",
-    prompt: "Which expression reads counts from the default `meas` register in a V2 Sampler result?",
-    options: ["result.get_counts()", "result[0].data[\"meas\"].get_counts()", "result.counts", "result[0].get_counts()"],
+    id: 3,
+    kind: "Spot the bug",
+    topic: "V2 counts API",
+    prompt: "Which expression replaces `# ???` to read counts from the default `meas` register in Qiskit 2.6.3?",
+    code: [
+      "qc = QuantumCircuit(2)",
+      "qc.h(0)",
+      "qc.measure_all()",
+      "result = StatevectorSampler().run([qc], shots=256).result()",
+      "counts = ...  # ???",
+    ].join("\n"),
+    options: [
+      "result.get_counts()",
+      'result[0].data["meas"].get_counts()',
+      "result.counts()",
+      'result[0].get_counts("meas")',
+    ],
     answer: 1,
-    explanation: "V2 returns a result per PUB; the register's BitArray provides `get_counts()`.",
+    explanation: "V2 Sampler results are indexed by PUB (`result[0]`), and each classical register (`\"meas\"` from `measure_all()`) exposes `.get_counts()`.",
   },
   {
-    topic: "Measurements",
-    prompt: "What should you add before asking StatevectorSampler for measured counts?",
-    options: ["qc.measure_all()", "qc.draw()", "qc.depth()", "Nothing"],
+    id: 4,
+    kind: "Spot the bug",
+    topic: "Missing measurement",
+    prompt: "Why does reading `result[0].data[\"meas\"].get_counts()` fail after running this snippet?",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "from qiskit.primitives import StatevectorSampler",
+      "",
+      "qc = QuantumCircuit(1)",
+      "qc.h(0)",
+      "result = StatevectorSampler().run([qc], shots=512).result()",
+    ].join("\n"),
+    options: [
+      "`qc.measure_all()` is missing, so no `meas` classical register was recorded",
+      "`qc.draw()` must be called before `StatevectorSampler().run(...)`",
+      "`shots` must always be 1024 for single-qubit circuits",
+      "`StatevectorSampler` only accepts 2-qubit or 3-qubit circuits",
+    ],
     answer: 0,
-    explanation: "Sampler circuits need measurements. `measure_all()` adds the default `meas` register.",
+    explanation: "`StatevectorSampler` samples classical measurement registers. Call `qc.measure_all()` before running the sampler.",
   },
   {
-    topic: "Estimator",
-    prompt: "Should a circuit passed to StatevectorEstimator include measurements?",
-    options: ["Yes, always", "No", "Only for one qubit", "Only after transpilation"],
+    id: 5,
+    kind: "Spot the bug",
+    topic: "Estimator trap",
+    prompt: "What is the bug in this `StatevectorEstimator` expectation-value calculation?",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "from qiskit.primitives import StatevectorEstimator",
+      "from qiskit.quantum_info import SparsePauliOp",
+      "",
+      "qc = QuantumCircuit(1)",
+      "qc.h(0)",
+      "qc.measure_all()",
+      'ev = StatevectorEstimator().run([(qc, SparsePauliOp("Z"))]).result()[0].data.evs',
+    ].join("\n"),
+    options: [
+      '`SparsePauliOp("Z")` is invalid for a 1-qubit circuit',
+      "Circuits passed to `StatevectorEstimator` must not include measurements",
+      "`StatevectorEstimator` requires `shots=512` as a positional argument",
+      "`.data.evs` only exists on `StatevectorSampler` results",
+    ],
     answer: 1,
-    explanation: "Estimator computes expectation values from the prepared state, so its circuit must not include measurements.",
+    explanation: "`StatevectorEstimator` computes `⟨ψ|O|ψ⟩` directly from the quantum statevector, so `qc` must not contain `measure_all()`.",
   },
   {
-    topic: "V2 primitives",
-    prompt: "Which class is the built-in local V2 sampler?",
+    id: 6,
+    kind: "Output",
+    topic: "Phase interference",
+    prompt: "`H` creates `|+⟩`, `Z` flips its phase to `|−⟩`, and the second `H` interferes the amplitudes. What is measured?",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "from qiskit.primitives import StatevectorSampler",
+      "",
+      "qc = QuantumCircuit(1)",
+      "qc.h(0)",
+      "qc.z(0)",
+      "qc.h(0)",
+      "qc.measure_all()",
+    ].join("\n"),
+    options: [
+      "'0' on 100% of shots",
+      "'1' on 100% of shots",
+      "A 50/50 split between '0' and '1'",
+      "Zero counts because `Z` cancels `H`",
+    ],
+    answer: 1,
+    explanation: "`H·Z·H` equals Pauli-`X`! Constructive and destructive interference cancel `|0⟩` and leave `|1⟩` with probability `1.0`.",
+  },
+  {
+    id: 7,
+    kind: "Output",
+    topic: "3-qubit bit order",
+    prompt: "In Qiskit's little-endian `|q2 q1 q0⟩` ordering, which basis state does `qc.x(2)` prepare?",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "from qiskit.quantum_info import Statevector",
+      "",
+      "qc = QuantumCircuit(3)",
+      "qc.x(2)",
+      "state = Statevector.from_instruction(qc)",
+    ].join("\n"),
+    options: ["|001⟩", "|010⟩", "|100⟩", "|110⟩"],
+    answer: 2,
+    explanation: "In `|q2 q1 q0⟩`, `q2` is the leftmost bit and `q0` is the rightmost bit, so flipping `q2` produces `|100⟩`.",
+  },
+  {
+    id: 8,
+    kind: "Output",
+    topic: "Gate count vs depth",
+    prompt: "`qc.h(0)` and `qc.x(1)` act on disjoint wires before `qc.cx(0, 1)`. What does `print(qc.size(), qc.depth())` print?",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "",
+      "qc = QuantumCircuit(2)",
+      "qc.h(0)",
+      "qc.x(1)",
+      "qc.cx(0, 1)",
+      "print(qc.size(), qc.depth())",
+    ].join("\n"),
+    options: ["3 3", "3 2", "2 2", "3 1"],
+    answer: 1,
+    explanation: "`qc.size()` counts all `3` gates, while `qc.depth()` counts sequential layers: `h(0)` and `x(1)` share layer 1, and `cx(0, 1)` forms layer 2.",
+  },
+  {
+    id: 9,
+    kind: "Spot the bug",
+    topic: "V2 local primitives",
+    prompt: "Which built-in class in `qiskit.primitives` runs local shot-based sampling in Qiskit 2.6.3 without external packages?",
+    code: [
+      "from qiskit import QuantumCircuit",
+      "from qiskit.primitives import ???",
+      "",
+      "qc = QuantumCircuit(2)",
+      "qc.h(0)",
+      "qc.cx(0, 1)",
+      "qc.measure_all()",
+    ].join("\n"),
     options: ["AerSimulator", "BasicAer", "StatevectorSampler", "SamplerV1"],
     answer: 2,
-    explanation: "`StatevectorSampler` is Qiskit's reference V2 Sampler for local statevector sampling.",
+    explanation: "`StatevectorSampler` is Qiskit 2.x's built-in V2 reference sampler—no `Aer` or `BasicAer` import is used.",
   },
   {
-    topic: "Statevectors",
-    prompt: "For two qubits, which label corresponds to q1 = 1 and q0 = 0?",
-    options: ["01", "10", "11", "00"],
-    answer: 1,
-    explanation: "Displayed bitstrings put q1 on the left and q0 on the right: q1=1, q0=0 is `10`.",
-  },
-  {
-    topic: "Circuit depth",
-    prompt: "Two one-qubit gates on separate wires can run in parallel. What is their depth?",
-    options: ["2", "1", "0", "It equals the shot count"],
-    answer: 1,
-    explanation: "Depth counts sequential layers. Disjoint gates can occupy the same layer, so two gates can have depth 1.",
-  },
-  {
-    topic: "Transpilation",
-    prompt: "Which Qiskit 2.x helper creates a preset pass manager?",
-    options: ["generate_preset_pass_manager", "execute", "Aer.get_backend", "result.get_counts"],
+    id: 10,
+    kind: "Spot the bug",
+    topic: "Transpile for hardware",
+    prompt: "Before submitting `qc` to an IBM Quantum Open Plan backend via `SamplerV2(mode=backend)`, which step is required?",
+    code: [
+      "from qiskit.transpiler import generate_preset_pass_manager",
+      "from qiskit_ibm_runtime import SamplerV2",
+      "",
+      "pm = generate_preset_pass_manager(backend=backend, optimization_level=1)",
+      "isa_circuit = pm.run(qc)",
+      "result = SamplerV2(mode=backend).run([isa_circuit], shots=512).result()",
+    ].join("\n"),
+    options: [
+      "Compile `qc` into `isa_circuit = pm.run(qc)` so every gate matches the backend's native ISA",
+      "Wrap the Open Plan job inside a multi-job `Session(backend=backend)`",
+      "Remove `qc.measure_all()` before calling `SamplerV2`",
+      "Call `execute(qc, backend)` to pre-validate the circuit",
+    ],
     answer: 0,
-    explanation: "Import `generate_preset_pass_manager` from `qiskit.transpiler`, then run it on the circuit.",
-  },
-  {
-    topic: "Hardware",
-    prompt: "Does this browser-based circuit studio submit jobs to IBM Quantum hardware?",
-    options: ["Yes, every run", "Only with 512 shots", "No; hardware needs separate Runtime setup", "Only in light mode"],
-    answer: 2,
-    explanation: "The studio simulates locally. Real-device jobs require IBM Quantum account setup and the Runtime client.",
+    explanation: "V2 Runtime primitives require ISA circuits compiled via `generate_preset_pass_manager(backend=backend, ...).run(qc)`, and Open Plan jobs run in job mode (`mode=backend`) rather than `Session`.",
   },
 ];
