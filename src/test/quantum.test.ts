@@ -30,7 +30,7 @@ describe("client-side Qiskit circuit simulator", () => {
       { bitstring: "11", probability: 0.4999999999999999 },
     ]);
     expect(Object.keys(result.counts).sort()).toEqual(["00", "11"]);
-    expect(result.counts["00"] + result.counts["11"]).toBe(512);
+    expect((result.counts["00"] ?? 0) + (result.counts["11"] ?? 0)).toBe(512);
   });
 
   it("counts circuit depth by parallel wire layers", () => {

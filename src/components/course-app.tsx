@@ -232,22 +232,22 @@ function CircuitStudio() {
   function addSelectedGate(wire = selectedWire) {
     if (twoQubit) {
       if (control === target || control >= qubits || target >= qubits) return;
-      commitCircuit([...gates, { id: Date.now(), kind: selectedGate, control, target }]);
+      commitCircuit([...gates, { id: gates.length + 1, kind: selectedGate, control, target }]);
       return;
     }
-    commitCircuit([...gates, { id: Date.now(), kind: selectedGate, target: wire }]);
+    commitCircuit([...gates, { id: gates.length + 1, kind: selectedGate, target: wire }]);
   }
 
   function choosePreset(preset: "superposition" | "bell" | "ghz") {
     const nextQubits = preset === "superposition" ? 1 : preset === "bell" ? 2 : 3;
     const nextGates: CircuitGate[] = preset === "superposition"
-      ? [{ id: Date.now(), kind: "H", target: 0 }]
+      ? [{ id: 1, kind: "H", target: 0 }]
       : preset === "bell"
-        ? [{ id: Date.now(), kind: "H", target: 0 }, { id: Date.now() + 1, kind: "CNOT", control: 0, target: 1 }]
+        ? [{ id: 1, kind: "H", target: 0 }, { id: 2, kind: "CNOT", control: 0, target: 1 }]
         : [
-            { id: Date.now(), kind: "H", target: 0 },
-            { id: Date.now() + 1, kind: "CNOT", control: 0, target: 1 },
-            { id: Date.now() + 2, kind: "CNOT", control: 1, target: 2 },
+            { id: 1, kind: "H", target: 0 },
+            { id: 2, kind: "CNOT", control: 0, target: 1 },
+            { id: 3, kind: "CNOT", control: 1, target: 2 },
           ];
     commitCircuit(nextGates, nextQubits);
     setSelectedGate("H");
